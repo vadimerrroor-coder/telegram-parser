@@ -75,7 +75,12 @@
       <button class="black" id="export"><i data-icon="download"></i>Excel</button>
     </div>
     <div class="context" id="applied"></div>
-    <div id="groupTabs" class="tabs"></div>
+    <div class="tabs">
+      <div id="groupTabs"></div>
+      <button type="button" class="plain" id="restrictionsHelp" aria-haspopup="dialog" aria-controls="drawer">
+        <i data-icon="shield"></i>Ограничения
+      </button>
+    </div>
     <div class="paper tableBox">
       <div id="grid" aria-live="polite"></div>
       <div class="line foot"><span id="range"></span><span>Выгрузка только для подтверждённых площадок 18+</span>
@@ -116,7 +121,19 @@
     </section>
   </section>
 </main>
-<footer class="wrap"><span>Atlas &nbsp;/&nbsp; Локальная версия 5.2</span><span id="autosave"></span></footer>
+<footer class="wrap"><span>Atlas &nbsp;/&nbsp; Локальная версия 5.3</span><span id="autosave"></span></footer>
+<template id="restrictionsInfo">
+  <div class="restrictionGuide">
+    <p class="notice"><strong>Не используйте каналы с этими пометками для рекламы 18+.</strong>
+      Достаточно одной из двух пометок, чтобы Atlas исключил канал из выгрузки в Excel.</p>
+    <h3>Нужна проверка ограничения доступа 18+</h3>
+    <p>Нет действующего подтверждения, что канал доступен только совершеннолетним.</p>
+    <h3>Школьная тематика или признаки несовершеннолетней аудитории</h3>
+    <p>Содержание канала указывает на возможную школьную аудиторию. Atlas исключает такой канал из подбора.</p>
+    <p class="note">Это правила отбора Atlas. По публикациям нельзя достоверно определить возраст подписчиков.</p>
+    <form method="dialog"><button class="black" type="submit">Понятно</button></form>
+  </div>
+</template>
 <dialog id="drawer" aria-labelledby="dialogTitle">
   <div class="line dialogHead"><h2 id="dialogTitle"></h2><button class="plain" id="close" aria-label="Закрыть"><i data-icon="close"></i></button></div>
   <div id="dialogBody"></div>

@@ -4,6 +4,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=x=>x==null?'—':Number(x).toLocaleString('ru-RU');
 const dt=t=>t?new Date(t*1000).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'}):'—';
 const paths={
+ shield:'M12 2.5 4 5.7v5.5c0 4.7 3.8 8.3 8 10.3 4.2-2 8-5.6 8-10.3V5.7L12 2.5ZM12 8v4m0 3v.2',
  send:'M21 3 3 10l7 3 3 7 8-17ZM10 13l11-10',
  arrow:'M5 19 19 5M6 5h13v13',next:'m9 5 7 7-7 7',prev:'m15 5-7 7 7 7',
  close:'M5 5l14 14M19 5 5 19',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l4 2',
@@ -70,6 +71,7 @@ function modal(title,html){
 }
 const close=()=>$('drawer').close();
 action('close',close);
+action('restrictionsHelp',()=>modal('Ограничения отбора',$('restrictionsInfo').innerHTML));
 $('drawer').addEventListener('click',e=>{if(e.target===$('drawer')&&e.clientX<$('drawer').getBoundingClientRect().left)close()});
 function displayProfile(){
  for(const name of ['keywords','phrases','seeds'])$(name).value=f[name].join(', ');
