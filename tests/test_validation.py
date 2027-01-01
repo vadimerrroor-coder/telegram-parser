@@ -14,6 +14,14 @@ class FormValidation(unittest.TestCase):
         self.assertEqual(profile.phrases,['Всё рядом'])
         self.assertEqual(profile.seeds,['example'])
 
+    def test_keywords_keep_first_200_distinct_topics(self):
+        topics=['Тема '+str(i) for i in range(200)]
+        pasted=topics[:185]+['  тЕма   7 ']+topics[185:]+[topics[0]]
+        self.assertEqual(Profile(keywords=pasted).keywords,topics)
+        with self.assertRaises(ValidationError) as err:
+            Profile(keywords=pasted+['Лишняя тема'])
+        self.assertEqual(err.exception.errors()[0]['loc'],('keywords',))
+
     def test_limits_apply_to_distinct_entries(self):
         for name,prop in Profile.model_json_schema()['properties'].items():
             if 'maxItems' not in prop:

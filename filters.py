@@ -12,7 +12,7 @@ MAX_ENTRY = 120
 
 class Profile(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
-    keywords: list[str] = Field(default_factory=list, max_length=50)
+    keywords: list[str] = Field(default_factory=list, max_length=200)
     phrases: list[str] = Field(default_factory=list, max_length=35)
     seeds: list[str] = Field(default_factory=list, max_length=30)
     stopwords: list[str] = Field(default_factory=lambda: ['казино', 'букмекер*', 'обнал*'], max_length=200)

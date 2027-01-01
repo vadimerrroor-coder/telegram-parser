@@ -14,7 +14,32 @@ const AtlasForm = (() => {
     min_week:[0,30],max_ad_share:[0,100],min_score:[0,100],want:[1,1000],max_check:[1,2000]
   };
   let limits=legacy, maxLength=120;
+  const cleaned = value => value.trim().replace(/\s+/g,' ');
   const normalized = value => value.toLowerCase().replace(/ё/g,'е');
+
+  function dedupeKeywords(event){
+    // A word being typed may still be a prefix of a different word.
+    if(event.isComposing)return;
+    if(event.type==='input' && !['insertFromPaste','insertFromDrop','insertLineBreak','insertParagraph'].includes(event.inputType)
+        && !/[,;\r\n]/.test(event.data||''))return;
+    const el=event.currentTarget, seen=new Set(), source=el.value;
+    const {selectionStart:start,selectionEnd:end,selectionDirection,scrollTop}=el;
+    let left=start,right=end;
+    // Keep the first spelling, separators and cursor position, even for a paste in the middle.
+    const result=source.replace(/([,;\n]*)([^,;\n]*)/g,(part,separator,word,offset)=>{
+      const key=normalized(cleaned(word));
+      if(!key)return part;
+      if(!seen.has(key)){seen.add(key);return part}
+      left-=Math.min(part.length,Math.max(0,start-offset));
+      right-=Math.min(part.length,Math.max(0,end-offset));
+      return '';
+    });
+    if(result===source)return;
+    el.value=result;
+    el.setSelectionRange(left,right,selectionDirection);
+    el.scrollTop=scrollTop;
+    if(event.type==='blur')list('keywords');
+  }
 
   function attach(field){
     const el=input(field);
@@ -49,7 +74,7 @@ const AtlasForm = (() => {
   }
   function list(field){
     const el=input(field);
-    const entries=el.value.split(/[,;\r\n]+/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean);
+    const entries=el.value.split(/[,;\r\n]+/).map(cleaned).filter(Boolean);
     const distinct=new Map();
     const max=limits[field].maxItems;
     let message='';
@@ -67,6 +92,8 @@ const AtlasForm = (() => {
       const key=normalized(value);
       if(!distinct.has(key))distinct.set(key,value);
     }
+    if(field==='keywords'&&max<200&&distinct.size>max)
+      message ||= 'Запущена прежняя версия. Скопируйте список и перезапустите парсер через ярлык для лимита 200.';
     if(distinct.size>max)message ||= 'Уникальных значений — '+distinct.size+'. Допустимо не больше '+max+'.';
     const counter=node(el.id+'-count');
     const repeats=entries.length-distinct.size;
@@ -113,6 +140,9 @@ const AtlasForm = (() => {
     limits=initial.limits||legacy;
     maxLength=initial.entry_length||120;
     search.forEach(attach);
+    // Run before the main input handler counts, validates and schedules autosave.
+    node('keywords').addEventListener('input',dedupeKeywords,true);
+    node('keywords').addEventListener('blur',dedupeKeywords);
   }
   function drawer(){
     const form=node('filterForm');
