@@ -17,7 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from telethon import errors
 
 from storage import Store, legacy_dir
-from filters import Profile, evaluate
+from filters import Profile, evaluate, MAX_ENTRY
 from results import Index, Query, workbook
 from worker import Engine
 from telegram_api import Account
@@ -94,13 +94,49 @@ async def guard(req: Request, call_next):
     return response
 
 
+PROFILE_LABELS = {
+    'keywords':'Темы и ключевые слова', 'phrases':'Фразы в публикациях',
+    'seeds':'Стартовые каналы', 'stopwords':'Стоп-слова', 'stopwords_head':'Стоп-слова в заголовке',
+    'subs_min':'Подписчики от', 'subs_max':'Подписчики до', 'min_er':'Минимальный ER',
+    'max_er':'Максимальный ER', 'min_reach':'Минимальный охват', 'min_score':'Минимальный балл',
+    'min_week':'Постов за 7 дней', 'max_inactive_days':'Дней без постов',
+    'min_personal':'Личные посты', 'max_ad_share':'Рекламные посты',
+    'want':'Цель по кандидатам', 'max_check':'Лимит проверок'
+}
+LIMITS = {name:{k:spec[k] for k in ('minimum','maximum','maxItems') if k in spec}
+          for name,spec in Profile.model_json_schema()['properties'].items() if name in PROFILE_LABELS}
+
+
+def field_error(name,err):
+    # Allowlist messages. Never echo user input, login credentials or unknown JSON keys.
+    limit = LIMITS[name]
+    if err['type']=='too_long' and 'maxItems' in limit:
+        count = (err.get('ctx') or {}).get('actual_length')
+        prefix = f'Уникальных значений — {count}. ' if isinstance(count,int) else ''
+        return prefix+f"Допустимо не больше {limit['maxItems']}."
+    if err['type']=='value_error' and isinstance((err.get('ctx') or {}).get('error'), ValueError):
+        return str(err['ctx']['error'])
+    if 'minimum' in limit:
+        return f"Укажите число от {limit['minimum']} до {limit['maximum']}."
+    return 'Проверьте формат значения.'
+
+
 @app.exception_handler(RequestValidationError)
 async def validation(req, exc):
-    err = exc.errors()[0]
-    message = str(err.get('msg','')).removeprefix('Value error, ')
-    if not any('а'<=ch.lower()<='я' for ch in message):
-        message = 'Проверьте значения полей и диапазоны фильтров.'
-    return JSONResponse({'detail':message},status_code=422)
+    fields = {}
+    detail = 'Проверьте формат запроса.'
+    for err in exc.errors():
+        name = next((x for x in reversed(err['loc']) if x in PROFILE_LABELS),None)
+        if name:
+            fields.setdefault(name,field_error(name,err))
+        elif 'api_id' in err['loc']:
+            detail = 'API ID должен быть целым числом.'
+        elif 'q' in err['loc']:
+            detail = 'Запрос в таблице не должен превышать 140 символов.'
+    if fields:
+        first = next(iter(fields))
+        detail = f'{PROFILE_LABELS[first]} — {fields[first]}'
+    return JSONResponse({'detail':detail,'fields':fields},status_code=422)
 
 
 def fail(message):
@@ -111,6 +147,7 @@ def fail(message):
 def bootstrap():
     s = app.state
     return dict(profile=s.db.get('profile',Profile().model_dump()), defaults=Profile(),
+                limits=LIMITS, entry_length=MAX_ENTRY,
                 counts=s.db.counts(),migration=s.db.get('migration'),windows=os.name=='nt',
                 statuses=[x['status'] for x in s.db.query("SELECT DISTINCT status FROM channels WHERE status<>''")])
 

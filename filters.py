@@ -5,7 +5,9 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from statistics import median
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+MAX_ENTRY = 120
 
 
 class Profile(BaseModel):
@@ -17,10 +19,10 @@ class Profile(BaseModel):
     stopwords_head: list[str] = Field(default_factory=lambda: ['барахолка', 'вакансии', 'магазин'], max_length=200)
     match_all: bool = False
     subs_min: int = Field(50, ge=0, le=500_000_000)
-    subs_max: int = Field(1500, ge=1, le=500_000_000)
+    subs_max: int = Field(1500, ge=1, le=500_000_000, validate_default=True)
     min_reach: int = Field(0, ge=0, le=500_000_000)
     min_er: float = Field(0, ge=0, le=10000)
-    max_er: float = Field(0, ge=0, le=10000)
+    max_er: float = Field(0, ge=0, le=10000, validate_default=True)
     min_personal: int = Field(20, ge=0, le=100)
     max_inactive_days: int = Field(7, ge=1, le=3650)
     min_week: int = Field(3, ge=0, le=30)
@@ -33,29 +35,39 @@ class Profile(BaseModel):
     max_check: int = Field(100, ge=1, le=2000)
     want: int = Field(30, ge=1, le=1000)
 
-    @field_validator('keywords','phrases','stopwords','stopwords_head','seeds')
+    @field_validator('keywords','phrases','stopwords','stopwords_head','seeds',mode='before')
     @classmethod
     def clean(cls, values, info):
-        out = []
-        for v in values:
-            if not v:
+        # Normalize before Field(max_length=...) counts the entries.
+        if not isinstance(values, (tuple,list)):
+            raise ValueError('Ожидается список значений.')
+        unique = {}
+        for pos, entry in enumerate(values,1):
+            if not isinstance(entry,str):
+                raise ValueError(f'Значение №{pos} должно быть текстом.')
+            value = ' '.join(entry.split())
+            if not value:
                 continue
-            if len(v)>120 or v=='*' or '*' in v[:-1]:
-                raise ValueError('Укажите до 120 символов. Звёздочку можно ставить в конце слова.')
+            if len(value)>MAX_ENTRY:
+                raise ValueError(f'Значение №{pos} длиннее {MAX_ENTRY} символов.')
+            if value=='*' or '*' in value[:-1]:
+                raise ValueError(f'В значении №{pos} звёздочку можно ставить только в конце слова.')
             if info.field_name=='seeds':
-                m = re.fullmatch(r'(?:(?:https?://)?t\.me/|@)?([a-zA-Z][a-zA-Z0-9_]{3,31})/?',v)
+                m = re.fullmatch(r'(?:(?:https?://)?t\.me/|@)?([a-zA-Z][a-zA-Z0-9_]{3,31})/?',value,re.I|re.ASCII)
                 if not m:
-                    raise ValueError('Нужны публичные адреса вида @channel или t.me/channel.')
-                v = m[1].lower()
-            if v not in out:
-                out.append(v)
-        return out
+                    raise ValueError(f'Для значения №{pos} укажите публичный адрес @channel или t.me/channel.')
+                value = m[1].lower()
+            unique.setdefault(normalize(value),value)
+        return list(unique.values())
 
-    @model_validator(mode='after')
-    def sane(self):
-        if self.subs_min > self.subs_max or (self.max_er and self.max_er<self.min_er):
-            raise ValueError('Нижняя граница больше верхней.')
-        return self
+    @field_validator('subs_max','max_er')
+    @classmethod
+    def valid_upper_bound(cls, value, info):
+        if info.field_name=='subs_max' and value<info.data.get('subs_min',0):
+            raise ValueError('Максимум подписчиков меньше минимума.')
+        if info.field_name=='max_er' and value and value<info.data.get('min_er',0):
+            raise ValueError('Максимальный ER меньше минимального. Ноль отключает верхний предел.')
+        return value
 
 
 def relax(f):

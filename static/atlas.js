@@ -31,10 +31,10 @@ let key=location.hash.slice(1);
 try{if(key){sessionStorage.setItem('atlas-tab',key);history.replaceState(null,'',location.pathname)}else key=sessionStorage.getItem('atlas-tab')||''}catch{}
 let f,init,current='search',snap={job:{state:'idle'}},lastLog=0,seenJob=0,jobId=0,group='all',
  pageNo=1,pageResult=null,sort='score',desc=true,requestId=0,saveTimer,searchTimer,toastTimer,loginStep='idle';
-let writeChain=Promise.resolve();
+let writeChain=Promise.resolve(),saveVersion=0,invalidDraft=false;
 const isList=()=>current==='results'||current==='base';
 const joined=x=>x.join(', ');
-const words=x=>x.split(/[,\n]+/).map(x=>x.trim()).filter(Boolean);
+
 const groupTag=x=>'<span class="group '+x+'">'+esc(groups[x])+'</span>';
 const dl=items=>'<dl>'+items.map(([a,b])=>'<dt>'+esc(a)+'</dt><dd>'+esc(b)+'</dd>').join('')+'</dl>';
 const options=(items,selected='',blank='Без статуса')=>['',...items].map(x=>'<option value="'+esc(x)+'" '+(x===selected?'selected':'')+'>'+esc(x||blank)+'</option>').join('');
@@ -55,7 +55,11 @@ async function api(url,data,binary=false){
  let r;
  try{r=await fetch('/api/'+url,{method:data?'POST':'GET',headers:{'X-Atlas':key,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined})}
  catch{throw Error('Сервер недоступен. Проверьте окно приложения.')}
- if(!r.ok){const body=await r.json().catch(()=>({}));throw Error(body.detail||'Не удалось выполнить запрос. Повторите ещё раз.')}
+ if(!r.ok){
+  const body=await r.json().catch(()=>({}));
+  if(body.fields)AtlasForm.serverErrors(body.fields);
+  throw Error(body.detail||'Не удалось выполнить запрос. Повторите ещё раз.')
+ }
  return binary?r.blob():r.json()
 }
 function modal(title,html){
@@ -70,6 +74,7 @@ $('drawer').addEventListener('click',e=>{if(e.target===$('drawer')&&e.clientX<$(
 function displayProfile(){
  for(const name of ['keywords','phrases','seeds'])$(name).value=f[name].join(', ');
  $('match_all').checked=f.match_all;
+ invalidDraft=!AtlasForm.readSearch();
  renderSummary()
 }
 function renderSummary(){
@@ -78,25 +83,43 @@ function renderSummary(){
 }
 function save(value){
  clearTimeout(saveTimer);
- const copy=structuredClone(value);
- $('autosave').textContent='Сохранение…';
+ const copy=structuredClone(value),version=++saveVersion;
+ const report=msg=>{if(version===saveVersion)$('autosave').textContent=msg};
+ report('Сохранение…');
  writeChain=writeChain.catch(()=>{}).then(async()=>{
-  try{const result=await api('profile',copy);$('autosave').textContent='Настройки сохранены';return result}
-  catch(e){$('autosave').textContent='Не удалось сохранить';throw e}
+  try{
+   const result=await api('profile',copy);
+   report(invalidDraft?'Черновик поиска не сохранён':'Настройки сохранены');
+   return result
+  }catch(e){report('Не удалось сохранить');throw e}
  });
  return writeChain
 }
+function readQuery(focus=false){
+ if(!f)return false;
+ const values=AtlasForm.readSearch(focus);
+ invalidDraft=!values;
+ if(invalidDraft){
+  $('autosave').textContent='Черновик поиска не сохранён';
+  return false
+ }
+ Object.assign(f,values);
+ return true
+}
 function editQuery(){
- for(const k of ['keywords','seeds','phrases'])f[k]=words($(k).value);
- f.match_all=$('match_all').checked;
  clearTimeout(saveTimer);
+ saveVersion++;
+ if(!readQuery())return;
  $('autosave').textContent='Изменения…';
  saveTimer=setTimeout(()=>run(()=>save(f)),550)
 }
 for(const k of ['keywords','seeds','phrases','match_all'])$(k).oninput=editQuery;
 async function go(name,job=0){
  if(!f)return;
- if(current==='search'&&name!=='search')f=await save(f);
+ if(current==='search'&&name!=='search'){
+  if(readQuery())await save(f);
+  else show('Используются последние корректные настройки. Черновик остался на вкладке поиска.')
+ }
  current=name;jobId=job;group=name==='results'?'candidates':'all';pageNo=1;requestId++;
  $('q').value='';$('statusFilter').value='';
  document.title='Atlas — '+sections[name][0];
@@ -109,7 +132,7 @@ async function go(name,job=0){
  if(name==='settings')authUI();
 }
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>run(()=>go(b.dataset.go)));
-action('local',()=>go('results'));
+action('local',()=>{if(readQuery(true))return go('results')});
 const numeric={
  subs_min:'Подписчики от',subs_max:'Подписчики до',max_inactive_days:'Дней без постов, до',min_week:'Постов за 7 дней, от',
  min_reach:'Охват от',min_score:'Балл от (0–100)',min_er:'ER от, %',max_er:'ER до, % (0 — без лимита)',
@@ -127,12 +150,14 @@ function filters(values=f){
  '<h3>Ограничения поиска</h3><div class="pair">'+nums.slice(10).join('')+'</div>'+
  '<p>Школьные каналы и отказ от рекламы исключаются всегда. Для допуска площадки нужна независимая проверка ограничения 18+.</p>'+
  '<div class="fixed actions"><button class="black" type="submit">Применить</button><button type="button" class="outline" id="reset">Сбросить</button></div></form>');
+ AtlasForm.drawer();
  action('reset',()=>filters(init.defaults));
  $('filterForm').onsubmit=e=>{e.preventDefault();run(async()=>{
-  let next={...f,stopwords:words($('sw').value),stopwords_head:words($('swh').value)};
-  for(const k in numeric)next[k]=+$('n_'+k).value;
+  const checked=AtlasForm.readFilters(true);
+  if(!checked)return;
+  const next={...f,...checked};
   for(const k in flags)next[k]=$('n_'+k).checked;
-  f=await save(next);close();displayProfile();pageNo=1;
+  f=await save(next);close();renderSummary();pageNo=1;
   if(isList())await draw();
   show(snap.job.state==='running'?'Изменения применены к базе. Текущий запуск сохранит свои параметры.':'Фильтры применены.')
  })}
@@ -144,7 +169,7 @@ action('relax',async()=>{
  modal('Ослабить фильтры','<p>Предпросмотр по всей базе. Тема, стоп-слова и требование 18+ сохраняются.</p>'+
  dl([['Проходят по метрикам',p.before.candidates+' → '+p.after.candidates],['Допущены к размещению',p.before.accepted+' → '+p.after.accepted]])+
  '<h3>Что изменится</h3>'+dl(changes)+'<div class="actions"><button id="acceptRelax" class="black">Применить</button><button id="cancelRelax" class="outline">Отмена</button></div>');
- action('cancelRelax',close);action('acceptRelax',async()=>{f=await save(p.profile);displayProfile();close();pageNo=1;await draw()})
+ action('cancelRelax',close);action('acceptRelax',async()=>{f=await save(p.profile);renderSummary();close();pageNo=1;await draw()})
 });
 function query(){
  return {profile:f,q:$('q').value,status:$('statusFilter').value,job:jobId,group,page:pageNo,size:30,sort,descending:desc}
@@ -239,13 +264,14 @@ async function historyList(){
 let changing=false,polling=false;
 async function doJob(what,id=0){
  if(changing)return;
+ if(what==='start'&&!readQuery(true))return;
  if(!snap.connected&&['start','resume','refresh'].includes(what)){
   await go('settings');show('Подключите Telegram. Параметры поиска сохранены.');return
  }
  changing=true;
  try{
-  if(what==='start')f=await save(f);
-  await api('job',{action:what,profile:f,id:id||snap.job.id||0});
+  const profile=what==='start'?await save(f):f;
+  await api('job',{action:what,profile,id:id||snap.job.id||0});
   if(what==='refresh')await go('search');
   if(what==='start'||what==='refresh'){lastLog=0;$('events').textContent=''}
   await poll(true)
@@ -326,7 +352,7 @@ for(const k of ['restore','disconnect','forget'])action(k,()=>{if(k!=='forget'||
 function offline(e){$('offline').textContent=e.message;$('offline').hidden=false}
 async function boot(){
  try{
-  init=await api('bootstrap');f=init.profile;displayProfile();
+  init=await api('bootstrap');AtlasForm.setup(init);f=init.profile;displayProfile();
   $('statusFilter').innerHTML=options([...new Set([...statuses,...init.statuses])],'','Все статусы');
   await poll();
   const loop=async()=>{try{await poll()}catch(e){offline(e)}finally{setTimeout(loop,['running','waiting'].includes(snap.job.state)?1600:7000)}};

@@ -3,6 +3,8 @@ set -eu
 cd "$(dirname "$0")"
 if [ ! -x .venv/bin/python ]; then
   python3 -m venv .venv
+fi
+if ! .venv/bin/python -B -c 'import fastapi,openpyxl,uvicorn,pydantic,telethon;from telethon.errors import FloodPremiumWaitError;from pydantic import field_validator' 2>/dev/null; then
   .venv/bin/python -m pip install -r requirements.txt
 fi
 exec .venv/bin/python -B launch.py

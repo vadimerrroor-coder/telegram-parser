@@ -7,6 +7,7 @@
   <title>Atlas — Поиск каналов</title>
   <link rel="icon" type="image/svg+xml" href="/static/mark.svg">
   <link rel="stylesheet" href="/static/atlas.css">
+  <script defer src="/static/form.js"></script>
   <script defer src="/static/atlas.js"></script>
 </head>
 <body>
@@ -35,7 +36,7 @@
           <label class="field">Фразы в публикациях<textarea id="phrases" rows="2" placeholder="Записи из дневника"></textarea></label>
           <label class="field">Стартовые каналы<textarea id="seeds" rows="2" placeholder="@channel или t.me/channel"></textarea></label>
         </div>
-        <div class="line hints"><span>Через запятую или с новой строки</span>
+        <div class="line hints"><span>Запятая, точка с запятой или новая строка</span>
           <label class="check"><input type="checkbox" id="match_all">Все совпадения сразу</label>
         </div>
         <button class="summary plain" data-do="filters" id="summary"></button>
@@ -115,7 +116,7 @@
     </section>
   </section>
 </main>
-<footer class="wrap"><span>Atlas &nbsp;/&nbsp; Локальная версия 5</span><span id="autosave"></span></footer>
+<footer class="wrap"><span>Atlas &nbsp;/&nbsp; Локальная версия 5.1</span><span id="autosave"></span></footer>
 <dialog id="drawer" aria-labelledby="dialogTitle">
   <div class="line dialogHead"><h2 id="dialogTitle"></h2><button class="plain" id="close" aria-label="Закрыть"><i data-icon="close"></i></button></div>
   <div id="dialogBody"></div>
