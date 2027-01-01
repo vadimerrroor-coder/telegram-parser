@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Atlas — Поиск каналов</title>
+  <link rel="icon" type="image/svg+xml" href="/static/mark.svg">
+  <link rel="stylesheet" href="/static/atlas.css">
+  <script defer src="/static/atlas.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+  <button class="brand plain" data-go="search"><img src="/static/mark.svg" alt="" width="34" height="33">Atlas</button>
+  <nav aria-label="Разделы">
+    <button data-go="search">Поиск</button><button data-go="results">Результаты</button>
+    <button data-go="base">База</button><button data-go="history">История</button><button data-go="settings">Настройки</button>
+  </nav>
+  <button class="account" id="account" data-go="settings"><i data-icon="send"></i><span>Вход в Telegram</span></button>
+</div></header>
+<main class="wrap">
+  <section class="intro">
+    <div><h1 id="pageTitle" tabindex="-1">Поиск каналов</h1><p id="subtitle">По темам, публикациям и похожим каналам Telegram</p></div>
+    <img class="gem" src="/static/atlas.svg" alt="">
+  </section>
+  <div id="offline" role="alert" hidden></div>
+  <section id="searchPage" class="view">
+    <div class="searchGrid">
+      <section class="paper criteria">
+        <div class="line"><h2>Параметры поиска</h2><button class="outline small" data-do="filters"><i data-icon="tune"></i>Фильтры</button></div>
+        <label class="field">Темы и ключевые слова
+          <textarea id="keywords" rows="2" placeholder="Например, фотография, путешестви*, дизайн"></textarea>
+        </label>
+        <div class="pair">
+          <label class="field">Фразы в публикациях<textarea id="phrases" rows="2" placeholder="Записи из дневника"></textarea></label>
+          <label class="field">Стартовые каналы<textarea id="seeds" rows="2" placeholder="@channel или t.me/channel"></textarea></label>
+        </div>
+        <div class="line hints"><span>Через запятую или с новой строки</span>
+          <label class="check"><input type="checkbox" id="match_all">Все совпадения сразу</label>
+        </div>
+        <button class="summary plain" data-do="filters" id="summary"></button>
+        <div class="actions">
+          <button class="outline" id="local"><i data-icon="db"></i>Проверить базу</button>
+          <button class="black" id="start">Начать поиск<i data-icon="arrow"></i></button>
+        </div>
+      </section>
+      <aside class="monitor" aria-label="Ход поиска">
+        <div class="line"><h2>Ход поиска</h2><span id="state" class="badge" role="status">Ожидание</span></div>
+        <div class="metrics">
+          <div><b id="checked">0</b><span>Проверено</span></div>
+          <div><b id="candidates">0</b><span>Кандидатов</span></div>
+          <div><b id="pending">0</b><span>В очереди</span></div>
+        </div>
+        <progress value="0" max="100" id="progress" aria-label="Прогресс"></progress>
+        <div class="line progressText"><span id="limitInfo"></span><span id="percent"></span></div>
+        <div id="feedback"></div>
+        <div class="log" id="events" aria-live="polite"></div>
+        <div class="monitorEnd">
+          <div id="jobButtons" class="actions" hidden><button id="pause">Пауза</button><button class="ghost" id="stop">Завершить</button></div>
+          <button id="jobResults" class="link plain" hidden><i data-icon="text"></i>Каналы этого запуска<i data-icon="next"></i></button>
+          <button data-go="history" class="link plain"><i data-icon="clock"></i>История запусков<i data-icon="next"></i></button>
+        </div>
+      </aside>
+    </div>
+    <div class="baseLine"><div><i data-icon="db"></i><div><h3 id="baseCount">Локальная база</h3><span class="muted" id="baseDesc"></span></div></div><button data-go="base" class="outline small">Открыть базу<i data-icon="next"></i></button></div>
+  </section>
+
+  <section id="listPage" class="view" hidden>
+    <div class="line topTools">
+      <label class="searchBox"><i data-icon="search"></i><input id="q" type="search" aria-label="Поиск по названию" placeholder="Название или @канал" maxlength="140"></label>
+      <select id="statusFilter" aria-label="Фильтр по статусу"></select>
+      <button class="outline" data-do="filters"><i data-icon="tune"></i>Фильтры</button>
+      <button class="outline" id="relax">Ослабить</button>
+      <button class="black" id="export"><i data-icon="download"></i>Excel</button>
+    </div>
+    <div class="context" id="applied"></div>
+    <div id="groupTabs" class="tabs"></div>
+    <div class="paper tableBox">
+      <div id="grid" aria-live="polite"></div>
+      <div class="line foot"><span id="range"></span><span>Выгрузка только для подтверждённых площадок 18+</span>
+        <div class="cluster"><button id="prev" class="plain" aria-label="Назад"><i data-icon="prev"></i></button><span id="pageNo"></span><button id="next" class="plain" aria-label="Вперёд"><i data-icon="next"></i></button></div>
+      </div>
+    </div>
+    <details class="reasons"><summary>Что повлияло на отбор</summary><div id="reasons"></div></details>
+  </section>
+
+  <section id="historyPage" class="view paper" hidden><div id="history"></div></section>
+  <section id="settingsPage" class="view settings" hidden>
+    <section class="paper">
+      <div class="line"><h2>Вход в Telegram</h2><i data-icon="send"></i></div>
+      <p class="muted" id="authText"></p>
+      <form id="loginForm" autocomplete="off">
+        <div id="credentials">
+          <div class="pair">
+            <label class="field">API ID<input id="apiId" inputmode="numeric" autocomplete="off"></label>
+            <label class="field">API Hash<input id="apiHash" type="password" autocomplete="off"></label>
+          </div>
+          <label class="field">Номер телефона<input id="phone" type="tel" placeholder="+…" autocomplete="off"></label>
+          <label class="check" id="rememberLabel"><input type="checkbox" id="remember">Сохранить новый сеанс с шифрованием Windows</label>
+        </div>
+        <label class="field" id="codeField" hidden>Код из Telegram<input id="code" inputmode="numeric" autocomplete="one-time-code"></label>
+        <label class="field" id="passwordField" hidden>Пароль двухэтапной проверки<input id="password" type="password" autocomplete="off"></label>
+        <div class="actions"><button type="submit" class="black" id="loginButton">Войти</button><button type="button" class="outline" id="again" hidden>Начать заново</button></div>
+      </form>
+      <div class="actions"><button class="black" id="restore" hidden>Открыть сеанс</button><button class="outline" id="disconnect" hidden>Отключиться</button><button class="outline" id="forget" hidden>Забыть сеанс</button></div>
+      <p id="authMessage" role="status"></p>
+    </section>
+    <section class="paper">
+      <h2>Хранение и доступ</h2>
+      <dl id="storageInfo"></dl>
+      <p>Приложение использует только публичные каналы. Для просмотра локальной базы подключение не требуется.</p>
+      <p>Сеанс старой версии хранится отдельно. Удаление локального сеанса не завершает авторизацию на сервере Telegram.</p>
+      <p>Для размещения нужна отдельная проверка ограничения доступа 18+. Возраст аудитории по публикациям не определяется.</p>
+      <button class="outline" data-go="search">Вернуться к поиску<i data-icon="next"></i></button>
+    </section>
+  </section>
+</main>
+<footer class="wrap"><span>Atlas &nbsp;/&nbsp; Локальная версия 5</span><span id="autosave"></span></footer>
+<dialog id="drawer" aria-labelledby="dialogTitle">
+  <div class="line dialogHead"><h2 id="dialogTitle"></h2><button class="plain" id="close" aria-label="Закрыть"><i data-icon="close"></i></button></div>
+  <div id="dialogBody"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>
